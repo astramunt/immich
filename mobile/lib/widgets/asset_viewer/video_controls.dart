@@ -85,8 +85,9 @@ class _VideoControlsState extends ConsumerState<VideoControls> {
     textDirection: TextDirection.ltr,
     children: [
       for (final forward in [false, true])
-        SizedBox.square(
-          dimension: 44,
+        SizedBox(
+          width: 52,
+          height: 56,
           child: IconButton(
             tooltip: forward ? context.t.video_frame_next : context.t.video_frame_previous,
             onPressed: enabled ? () => _stepFrame(forward: forward) : null,

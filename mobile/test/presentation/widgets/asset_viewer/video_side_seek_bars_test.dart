@@ -58,8 +58,15 @@ void main() {
         (_) async => const StandardMessageCodec().encodeMessage([null]),
       );
       final player = _Player()..setLoadedPosition();
+      var backgroundTaps = 0;
       await tester.pumpConsumerWidget(
-        Scaffold(body: VideoControls(videoPlayerName: _video.id)),
+        Scaffold(
+          body: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => backgroundTaps++,
+            child: VideoControls(videoPlayerName: _video.id),
+          ),
+        ),
         overrides: [
           appConfigProvider.overrideWithValue(AppConfig(viewer: ViewerConfig(showVideoFrameControls: enabled))),
           assetViewerProvider.overrideWith(_Viewer.new),
@@ -90,14 +97,19 @@ void main() {
       expect(rightForward.left, rightBack.right);
       expect(rightForward.right, timer.left);
       for (final button in [leftBack, leftForward, rightBack, rightForward]) {
+        expect(button.size, const Size(52, 56));
         expect(button.center.dy, play.center.dy);
         expect(button.bottom, lessThanOrEqualTo(slider.top));
       }
-      await tester.tap(previous.first);
-      await tester.tap(next.first);
-      await tester.tap(previous.last);
-      await tester.tap(next.last);
+      await tester.tapAt(leftBack.topLeft + const Offset(2, 2));
+      await tester.tapAt(leftForward.bottomRight - const Offset(2, 2));
+      await tester.tapAt(rightBack.bottomLeft + const Offset(2, -2));
+      await tester.tapAt(rightForward.topRight + const Offset(-2, 2));
       expect(player.frameSteps, [false, true, false, true]);
+      expect(backgroundTaps, 0);
+      await tester.tapAt(Offset(rightBack.center.dx, rightBack.bottom + 1));
+      expect(backgroundTaps, 1);
+      expect(player.frameSteps, hasLength(4));
     }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
   }
 
