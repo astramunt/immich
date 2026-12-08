@@ -164,78 +164,73 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
         .get();
   }
 
-  TimelineQuery remoteAlbum(String albumId, GroupAssetsBy groupBy) => (
-    bucketSource: () => _watchRemoteAlbumBucket(albumId, groupBy: groupBy),
-    assetSource: (offset, count) =>
-        _getRemoteAlbumBucketAssets(albumId, groupBy: groupBy, offset: offset, count: count),
-    origin: TimelineOrigin.remoteAlbum,
-  );
-
-  Stream<List<Bucket>> _watchRemoteAlbumBucket(String albumId, {GroupAssetsBy groupBy = GroupAssetsBy.day}) {
-    if (groupBy == GroupAssetsBy.none) {
-      return _db.remoteAlbumAssetEntity
-          .count(where: (row) => row.albumId.equals(albumId))
-          .map(_generateBuckets)
-          .watch()
-          .map((results) => results.isNotEmpty ? results.first : const <Bucket>[])
-          .handleError((error) => const <Bucket>[]);
+  TimelineQuery remoteAlbum(String albumId, GroupAssetsBy groupBy, {AlbumViewOptions options = defaultAlbumView}) {
+    final assets = _db.remoteAssetEntity;
+    var filter = assets.deletedAt.isNull() & _db.remoteAlbumAssetEntity.albumId.equals(albumId);
+    if (options.favoritesOnly) {
+      final currentUser = _db.authUserEntity.selectOnly()..addColumns([_db.authUserEntity.id]);
+      filter = filter & assets.isFavorite.equals(true) & assets.ownerId.isInQuery(currentUser);
+    }
+    if (options.mediaType case final mediaType?) {
+      filter = filter & assets.type.equalsValue(mediaType);
     }
 
-    return (_db.remoteAlbumEntity.select()..where((row) => row.id.equals(albumId)))
-        .watch()
-        .switchMap((albums) {
-          if (albums.isEmpty) {
-            return Stream.value(const <Bucket>[]);
-          }
+    return (
+      bucketSource: () =>
+          _watchRemoteAlbumBucket(albumId, filter, options.recentlyAdded ? GroupAssetsBy.none : groupBy),
+      assetSource: (offset, count) => _getRemoteAlbumBucketAssets(
+        albumId,
+        filter,
+        groupBy: groupBy,
+        recentlyAdded: options.recentlyAdded,
+        offset: offset,
+        count: count,
+      ),
+      origin: TimelineOrigin.remoteAlbum,
+    );
+  }
 
-          final album = albums.first;
-          final isAscending = album.order == AlbumAssetOrder.asc;
-          final assetCountExp = _db.remoteAssetEntity.id.count();
-          final dateExp = _db.remoteAssetEntity.effectiveCreatedAt(groupBy);
+  Stream<List<Bucket>> _watchRemoteAlbumBucket(String albumId, Expression<bool> filter, GroupAssetsBy groupBy) {
+    final albumQuery = _db.remoteAlbumEntity.select()..where((row) => row.id.equals(albumId));
+    return albumQuery.watchSingleOrNull().switchMap((album) {
+      if (album == null) {
+        return Stream.value(const <Bucket>[]);
+      }
 
-          final query = _db.remoteAssetEntity.selectOnly()
-            ..addColumns([assetCountExp, dateExp])
-            ..join([
+      final assetCount = _db.remoteAssetEntity.id.count();
+      final query =
+          _db.remoteAssetEntity.selectOnly().join([
               innerJoin(
                 _db.remoteAlbumAssetEntity,
                 _db.remoteAlbumAssetEntity.assetId.equalsExp(_db.remoteAssetEntity.id),
                 useColumns: false,
               ),
             ])
-            ..where(_db.remoteAssetEntity.deletedAt.isNull() & _db.remoteAlbumAssetEntity.albumId.equals(albumId))
-            ..groupBy([dateExp]);
+            ..addColumns([assetCount])
+            ..where(filter);
+      if (groupBy == GroupAssetsBy.none) {
+        return query.map((row) => _generateBuckets(row.read(assetCount)!)).watchSingle();
+      }
 
-          if (isAscending) {
-            query.orderBy([OrderingTerm.asc(dateExp)]);
-          } else {
-            query.orderBy([OrderingTerm.desc(dateExp)]);
-          }
-
-          return query.map((row) {
-            final timeline = row.read(dateExp)!.truncateDate(groupBy);
-            final assetCount = row.read(assetCountExp)!;
-            return TimeBucket(date: timeline, assetCount: assetCount);
-          }).watch();
-        })
-        // If there's an error (e.g., album was deleted), return empty buckets
-        .handleError((error) => const <Bucket>[]);
+      final date = _db.remoteAssetEntity.effectiveCreatedAt(groupBy);
+      query
+        ..addColumns([date])
+        ..groupBy([date])
+        ..orderBy([album.order == AlbumAssetOrder.asc ? OrderingTerm.asc(date) : OrderingTerm.desc(date)]);
+      return query
+          .map((row) => TimeBucket(date: row.read(date)!.truncateDate(groupBy), assetCount: row.read(assetCount)!))
+          .watch();
+    });
   }
 
   Future<List<BaseAsset>> _getRemoteAlbumBucketAssets(
-    String albumId, {
+    String albumId,
+    Expression<bool> filter, {
     required int offset,
     required int count,
-    GroupAssetsBy groupBy = GroupAssetsBy.day,
+    required GroupAssetsBy groupBy,
+    required bool recentlyAdded,
   }) async {
-    final albumData = await (_db.remoteAlbumEntity.select()..where((row) => row.id.equals(albumId))).getSingleOrNull();
-
-    // If album doesn't exist (was deleted), return empty list
-    if (albumData == null) {
-      return const <BaseAsset>[];
-    }
-
-    final isAscending = albumData.order == AlbumAssetOrder.asc;
-
     // Correlated subquery picks the first matching local asset by checksum,
     // avoiding fan-out when the same photo exists in multiple device albums (#23273).
     final localId = subqueryExpression<String>(
@@ -251,11 +246,23 @@ class TimelineRepository extends DatabaseAccessor<Drift> with $TimelineRepositor
         _db.remoteAlbumAssetEntity.assetId.equalsExp(_db.remoteAssetEntity.id),
         useColumns: false,
       ),
-    ])..where(_db.remoteAssetEntity.deletedAt.isNull() & _db.remoteAlbumAssetEntity.albumId.equals(albumId));
+    ])..where(filter);
 
-    query.orderBy(
-      _assetDateOrder(groupBy, ascending: isAscending).map((order) => order(_db.remoteAssetEntity)).toList(),
-    );
+    if (recentlyAdded) {
+      query.orderBy([
+        OrderingTerm.desc(_db.remoteAlbumAssetEntity.addedAtMs),
+        OrderingTerm.asc(_db.remoteAssetEntity.id),
+      ]);
+    } else {
+      final album = await (_db.remoteAlbumEntity.select()..where((row) => row.id.equals(albumId))).getSingleOrNull();
+      query.orderBy([
+        ..._assetDateOrder(
+          groupBy,
+          ascending: album?.order == AlbumAssetOrder.asc,
+        ).map((order) => order(_db.remoteAssetEntity)),
+        OrderingTerm.asc(_db.remoteAssetEntity.id),
+      ]);
+    }
 
     query.limit(count, offset: offset);
 

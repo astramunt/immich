@@ -622,22 +622,24 @@ class SyncStreamRepository extends DatabaseAccessor<Drift> with $SyncStreamRepos
     }
   }
 
-  Future<void> updateAlbumToAssetsV1(Iterable<SyncAlbumToAssetV1> data, {String debugLabel = 'user'}) async {
-    try {
-      await _db.batch((batch) {
-        for (final album in data) {
-          final companion = RemoteAlbumAssetEntityCompanion(
-            albumId: Value(album.albumId),
-            assetId: Value(album.assetId),
-          );
-
-          batch.insert(_db.remoteAlbumAssetEntity, companion, onConflict: DoNothing());
-        }
-      });
-    } catch (error, stack) {
-      _logger.severe('Error: updateAlbumToAssetsV1 - $debugLabel', error, stack);
-      rethrow;
-    }
+  Future<void> updateAlbumToAssetsV1(Iterable<({SyncAlbumToAssetV1 link, int? addedAtMs})> data) async {
+    await _db.batch((batch) {
+      for (final (:link, :addedAtMs) in data) {
+        final companion = RemoteAlbumAssetEntityCompanion(
+          albumId: Value(link.albumId),
+          assetId: Value(link.assetId),
+          addedAtMs: Value.absentIfNull(addedAtMs),
+        );
+        batch.insert(
+          _db.remoteAlbumAssetEntity,
+          companion,
+          onConflict: DoUpdate(
+            (_) => RemoteAlbumAssetEntityCompanion(addedAtMs: Value(addedAtMs)),
+            where: (_) => Constant(addedAtMs != null),
+          ),
+        );
+      }
+    });
   }
 
   Future<void> updateMemoriesV2(Iterable<SyncMemoryV2> data) async {

@@ -544,6 +544,7 @@
   "album_info_updated": "Album info updated",
   "album_name": "Album Name",
   "album_options": "Album options",
+  "album_recent_additions_first": "Recently added to this album first",
   "album_remove_user": "Remove user?",
   "album_remove_user_confirmation": "Are you sure you want to remove {user}?",
   "album_search_not_found": "No albums found matching your search",

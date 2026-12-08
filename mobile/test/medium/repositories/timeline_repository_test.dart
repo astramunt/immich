@@ -1,7 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
+import 'package:immich_mobile/domain/models/sync_event.model.dart';
+import 'package:immich_mobile/domain/models/timeline.model.dart';
+import 'package:immich_mobile/infrastructure/repositories/sync_stream.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/timeline.repository.dart';
 import 'package:intl/date_symbol_data_local.dart';
+
+import 'package:openapi/api.dart' as api;
 
 import '../repository_context.dart';
 
@@ -45,6 +50,78 @@ void main() {
       expect(assets, hasLength(1));
       expect((assets.first as RemoteAsset).id, remoteAsset.id);
       expect([localAsset1.id, localAsset2.id], contains((assets.first as RemoteAsset).localId));
+    });
+
+    test('replays album membership times, including shared album backfill, independently of capture dates', () async {
+      final user = await ctx.newUser();
+      final album = await ctx.newRemoteAlbum(ownerId: user.id, order: .asc);
+      final otherAlbum = await ctx.newRemoteAlbum(ownerId: user.id);
+      final photo = await ctx.newRemoteAsset(ownerId: user.id, createdAt: DateTime.utc(2010));
+      final video = await ctx.newRemoteAsset(ownerId: user.id, type: .video, createdAt: DateTime.utc(2026));
+      final sync = SyncStreamRepository(ctx.db);
+      const earlier = '016f5e66-e800-7000-8000-000000000000';
+      const later = '019b76da-a800-7000-8000-000000000000';
+      for (final (albumId, photoTime, videoTime) in [(album.id, later, earlier), (otherAlbum.id, earlier, later)]) {
+        await ctx.newRemoteAlbumAsset(albumId: albumId, assetId: photo.id);
+        final photoLink = api.SyncAlbumToAssetV1(albumId: albumId, assetId: photo.id);
+        final videoLink = api.SyncAlbumToAssetV1(albumId: albumId, assetId: video.id);
+        final update = SyncEvent(type: .albumToAssetV1, data: photoLink, ack: 'AlbumToAssetV1|$photoTime');
+        final backfill = SyncEvent(
+          type: .albumToAssetBackfillV1,
+          data: videoLink,
+          ack: 'AlbumToAssetBackfillV1|$photoTime|$videoTime',
+        );
+        await sync.updateAlbumToAssetsV1([
+          (link: videoLink, addedAtMs: backfill.albumMembershipTimeMs),
+          (link: photoLink, addedAtMs: update.albumMembershipTimeMs),
+          (link: photoLink, addedAtMs: null),
+        ]);
+      }
+      const options = (recentlyAdded: true, favoritesOnly: false, mediaType: null);
+      final first = sut.remoteAlbum(album.id, .day, options: options);
+      final second = sut.remoteAlbum(otherAlbum.id, .month, options: options);
+      expect((await first.bucketSource().first).single.assetCount, 2);
+      expect((await first.assetSource(0, 1)).single.id, photo.id);
+      expect((await first.assetSource(1, 1)).single.id, video.id);
+      expect((await second.assetSource(0, 2)).map((a) => a.id), [video.id, photo.id]);
+    });
+
+    test('filters bucket counts and asset pages by album, media type and personal favorites', () async {
+      final user = await ctx.newUser();
+      final partner = await ctx.newUser();
+      await ctx.newAuthUser(id: user.id);
+      final album = await ctx.newRemoteAlbum(ownerId: partner.id);
+      final photo = await ctx.newRemoteAsset(ownerId: user.id, isFavorite: true);
+      final video = await ctx.newRemoteAsset(ownerId: user.id, type: .video, isFavorite: true);
+      final otherVideo = await ctx.newRemoteAsset(ownerId: user.id, type: .video);
+      final partnerPhoto = await ctx.newRemoteAsset(ownerId: partner.id, isFavorite: true);
+      final trashed = await ctx.newRemoteAsset(
+        ownerId: user.id,
+        type: .video,
+        deletedAt: DateTime.utc(2026),
+        isFavorite: true,
+      );
+      await ctx.newRemoteAsset(ownerId: user.id, type: .video, isFavorite: true);
+      for (final asset in [photo, video, otherVideo, partnerPhoto, trashed]) {
+        await ctx.newRemoteAlbumAsset(albumId: album.id, assetId: asset.id);
+      }
+      for (final group in [GroupAssetsBy.day, GroupAssetsBy.month, GroupAssetsBy.none]) {
+        for (final (type, favorites, expected) in [
+          (null, false, [photo.id, video.id, otherVideo.id, partnerPhoto.id]),
+          (null, true, [photo.id, video.id]),
+          (AssetType.image, true, [photo.id]),
+          (AssetType.video, false, [video.id, otherVideo.id]),
+          (AssetType.video, true, [video.id]),
+        ]) {
+          final query = sut.remoteAlbum(
+            album.id,
+            group,
+            options: (recentlyAdded: false, favoritesOnly: favorites, mediaType: type),
+          );
+          expect((await query.bucketSource().first).fold(0, (sum, b) => sum + b.assetCount), expected.length);
+          expect((await query.assetSource(0, 10)).map((a) => a.id), unorderedEquals(expected));
+        }
+      }
     });
 
     test('orders shifted album assets in both directions and keeps normal asset order (#28852)', () async {

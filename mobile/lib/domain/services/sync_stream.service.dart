@@ -22,6 +22,7 @@ import 'package:logging/logging.dart';
 import 'package:openapi/api.dart';
 
 enum SyncMigrationTask {
+  v20261208_ReplayAlbumMemberships, // Restore insertion times for previously synced album links.
   v20260128_ResetExifV1, // EXIF table has incorrect width and height information.
   v20260128_CopyExifWidthHeightToAsset, // Asset table has incorrect width and height for video ratio calculations.
   v20260128_ResetAssetV1, // Asset v2.5.0 has width and height information that were edited assets.
@@ -66,7 +67,8 @@ class SyncStreamService {
 
     final serverSemVer = SemVer(major: serverVersion.major, minor: serverVersion.minor, patch: serverVersion.patch_);
 
-    final value = Store.get(StoreKey.syncMigrationStatus, "[]");
+    // A background sync can start before the store cache receives the previous run's write.
+    final value = await Store.watch(StoreKey.syncMigrationStatus).first ?? "[]";
     final migrations = (jsonDecode(value) as List).cast<String>();
     int previousLength = migrations.length;
     await _runPreSyncTasks(migrations, serverSemVer);
@@ -105,6 +107,11 @@ class SyncStreamService {
   }
 
   Future<void> _runPreSyncTasks(List<String> migrations, SemVer semVer) async {
+    if (!migrations.contains(SyncMigrationTask.v20261208_ReplayAlbumMemberships.name)) {
+      await _syncApiRepository.deleteSyncAck([SyncEntityType.albumToAssetV1]);
+      migrations.add(SyncMigrationTask.v20261208_ReplayAlbumMemberships.name);
+    }
+
     if (!migrations.contains(SyncMigrationTask.v20260701_ResetAlbumsV1.name)) {
       _logger.info("Running pre-sync task: v20260701_ResetAlbumsV1");
       await _syncApiRepository.deleteSyncAck([SyncEntityType.albumV1]);
@@ -183,13 +190,14 @@ class SyncStreamService {
       return;
     }
 
-    final type = batch.first.type;
-    await _handleSyncData(type, batch.map((e) => e.data));
+    await _handleSyncData(batch);
     await _syncApiRepository.ack([batch.last.ack]);
     batch.clear();
   }
 
-  Future<void> _handleSyncData(SyncEntityType type, Iterable<Object> data) async {
+  Future<void> _handleSyncData(List<SyncEvent> events) async {
+    final type = events.first.type;
+    final data = events.map((event) => event.data);
     _logger.fine("Processing sync data for $type of length ${data.length}");
     switch (type) {
       case SyncEntityType.authUserV1:
@@ -279,9 +287,10 @@ class SyncStreamService {
       case SyncEntityType.albumAssetExifBackfillV1:
         return _syncStreamRepository.updateAssetsExifV1(data.cast(), debugLabel: 'album asset exif backfill');
       case SyncEntityType.albumToAssetV1:
-        return _syncStreamRepository.updateAlbumToAssetsV1(data.cast());
       case SyncEntityType.albumToAssetBackfillV1:
-        return _syncStreamRepository.updateAlbumToAssetsV1(data.cast(), debugLabel: 'backfill');
+        return _syncStreamRepository.updateAlbumToAssetsV1(
+          events.map((event) => (link: event.data as SyncAlbumToAssetV1, addedAtMs: event.albumMembershipTimeMs)),
+        );
       case SyncEntityType.albumToAssetDeleteV1:
         return _syncStreamRepository.deleteAlbumToAssetsV1(data.cast());
       // No-op. SyncAckV1 entities are checkpoints in the sync stream

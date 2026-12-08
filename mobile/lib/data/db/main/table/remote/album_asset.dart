@@ -13,6 +13,9 @@ class RemoteAlbumAssetEntity extends Table with DriftDefaultsMixin {
 
   TextColumn get albumId => text().references(RemoteAlbumEntity, #id, onDelete: KeyAction.cascade)();
 
+  // Server membership time in milliseconds. Existing rows are filled by sync replay.
+  IntColumn get addedAtMs => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {assetId, albumId};
 }

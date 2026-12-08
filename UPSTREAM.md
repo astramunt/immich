@@ -27,6 +27,9 @@ The current upstream baseline is the stable Immich **v3.4.2** release
   paired Live Photo video, before requesting removal. Automatic backups and shares use separate paths.
 - Album selection by long press and drag, bulk album deletion, and optional
   trashing of owned album contents without deleting other users' assets.
+- Immich album views can combine personal favorites and media type filters. The
+  recent-additions order uses the membership UUIDv7 from album link sync events.
+  On upgrade, the app replays those links to recover the order for existing albums.
 - English and Spanish translations and regression tests for these features.
 
 The v3.4.2 integration keeps the custom video gesture wrapper with upstream's

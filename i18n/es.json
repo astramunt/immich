@@ -538,6 +538,7 @@
   "album_info_updated": "Información del álbum actualizada",
   "album_name": "Nombre del álbum",
   "album_options": "Opciones del álbum",
+  "album_recent_additions_first": "Agregados recientemente a este álbum primero",
   "album_remove_user": "¿Eliminar usuario?",
   "album_remove_user_confirmation": "¿Estás seguro de que quieres eliminar a {user}?",
   "album_search_not_found": "No se encontraron álbumes que coincidan con tu búsqueda",

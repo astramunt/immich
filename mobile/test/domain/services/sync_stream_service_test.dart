@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
@@ -563,6 +564,16 @@ void main() {
   });
 
   group('SyncStreamService - Sync Migration', () {
+    test('requests one album membership replay for an existing installation', () async {
+      final previousMigrations = SyncMigrationTask.values.where(
+        (task) => task != SyncMigrationTask.v20261208_ReplayAlbumMemberships,
+      );
+      await Store.put(StoreKey.syncMigrationStatus, jsonEncode(previousMigrations.map((task) => task.name).toList()));
+      await sut.sync();
+      await sut.sync();
+      verify(() => mockSyncApiRepo.deleteSyncAck([SyncEntityType.albumToAssetV1])).called(1);
+    });
+
     test('ensure that <2.5.0 migrations run', () async {
       await Store.put(StoreKey.syncMigrationStatus, "[]");
       when(

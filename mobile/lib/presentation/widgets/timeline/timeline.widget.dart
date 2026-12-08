@@ -45,6 +45,7 @@ class Timeline extends ConsumerWidget {
     this.readOnly = false,
     this.persistentBottomBar = false,
     this.loadingWidget,
+    this.emptyMessage,
   });
 
   final Widget? topSliverWidget;
@@ -60,6 +61,7 @@ class Timeline extends ConsumerWidget {
   final bool readOnly;
   final bool persistentBottomBar;
   final Widget? loadingWidget;
+  final String? emptyMessage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -93,6 +95,7 @@ class Timeline extends ConsumerWidget {
             snapToMonth: snapToMonth,
             maxWidth: constraints.maxWidth,
             loadingWidget: loadingWidget,
+            emptyMessage: emptyMessage,
           ),
         );
       },
@@ -123,6 +126,7 @@ class _SliverTimeline extends ConsumerStatefulWidget {
     this.snapToMonth = true,
     this.maxWidth,
     this.loadingWidget,
+    this.emptyMessage,
   });
 
   final Widget? topSliverWidget;
@@ -135,6 +139,7 @@ class _SliverTimeline extends ConsumerStatefulWidget {
   final bool snapToMonth;
   final double? maxWidth;
   final Widget? loadingWidget;
+  final String? emptyMessage;
 
   @override
   ConsumerState createState() => _SliverTimelineState();
@@ -387,6 +392,13 @@ class _SliverTimelineState extends ConsumerState<_SliverTimeline> with WidgetsBi
                           else if (widget.appBar != null)
                             widget.appBar!,
                           if (widget.topSliverWidget != null) widget.topSliverWidget!,
+                          if (segments.isEmpty && widget.emptyMessage != null)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Center(child: Text(widget.emptyMessage!)),
+                              ),
+                            ),
                           SliverSegmentedList(
                             segments: segments,
                             delegate: SliverChildBuilderDelegate(

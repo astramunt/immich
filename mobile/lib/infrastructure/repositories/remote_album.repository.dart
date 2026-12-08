@@ -184,12 +184,17 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
       );
 
       if (assetIds.isNotEmpty) {
+        final addedAtMs = DateTime.now().millisecondsSinceEpoch;
         final albumAssets = assetIds.map(
-          (assetId) => RemoteAlbumAssetEntityCompanion(albumId: Value(album.id), assetId: Value(assetId)),
+          (assetId) => RemoteAlbumAssetEntityCompanion(
+            albumId: Value(album.id),
+            assetId: Value(assetId),
+            addedAtMs: Value(addedAtMs),
+          ),
         );
 
         await _db.batch((batch) {
-          batch.insertAll(_db.remoteAlbumAssetEntity, albumAssets);
+          batch.insertAll(_db.remoteAlbumAssetEntity, albumAssets, mode: InsertMode.insertOrIgnore);
         });
       }
     });
@@ -287,13 +292,18 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
       return 0;
     }
 
+    final addedAtMs = DateTime.now().millisecondsSinceEpoch;
     final albumAssets = assetIds.map(
-      (assetId) => RemoteAlbumAssetEntityCompanion(albumId: Value(albumId), assetId: Value(assetId)),
+      (assetId) => RemoteAlbumAssetEntityCompanion(
+        albumId: Value(albumId),
+        assetId: Value(assetId),
+        addedAtMs: Value(addedAtMs),
+      ),
     );
 
     await _db.transaction(() async {
       await _db.batch((batch) {
-        batch.insertAll(_db.remoteAlbumAssetEntity, albumAssets);
+        batch.insertAll(_db.remoteAlbumAssetEntity, albumAssets, mode: InsertMode.insertOrIgnore);
       });
 
       final album = _db.update(_db.remoteAlbumEntity)

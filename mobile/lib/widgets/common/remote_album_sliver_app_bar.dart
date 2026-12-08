@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/datetime_extensions.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/sliver_app_bar/item_count_text.widget.dart';
 import 'package:immich_mobile/presentation/widgets/sliver_app_bar/random_asset_background_image.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
@@ -17,9 +18,18 @@ import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/album/remote_album_shared_user_icons.dart';
 
 class RemoteAlbumSliverAppBar extends ConsumerStatefulWidget {
-  const RemoteAlbumSliverAppBar({super.key, required this.kebabMenu, this.onEditTitle, this.onActivity});
+  const RemoteAlbumSliverAppBar({
+    super.key,
+    required this.kebabMenu,
+    required this.onFilters,
+    required this.filtersActive,
+    this.onEditTitle,
+    this.onActivity,
+  });
 
   final Widget kebabMenu;
+  final VoidCallback onFilters;
+  final bool filtersActive;
   final void Function()? onEditTitle;
   final void Function()? onActivity;
 
@@ -78,6 +88,15 @@ class _MesmerizingSliverAppBarState extends ConsumerState<RemoteAlbumSliverAppBa
               onPressed: () => context.maybePop(),
             ),
       actions: [
+        if (!isMultiSelectEnabled)
+          IconButton(
+            tooltip: context.t.filters,
+            icon: Badge(
+              isLabelVisible: widget.filtersActive,
+              child: Icon(Icons.tune, color: actionIconColor, shadows: actionIconShadows),
+            ),
+            onPressed: widget.onFilters,
+          ),
         IconButton(
           onPressed: () => context.pushRoute(SlideshowRoute(timeline: ref.read(timelineServiceProvider))),
           icon: Icon(Icons.slideshow_outlined, color: actionIconColor, shadows: actionIconShadows),

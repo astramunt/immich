@@ -7,9 +7,11 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/server_capability.model.dart';
+import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_delete_dialog.widget.dart';
+import 'package:immich_mobile/presentation/widgets/album/album_filters_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/album/pending_uploads_banner.widget.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/remote_album_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/remote_album/album_option.widget.dart';
@@ -36,6 +38,20 @@ class RemoteAlbumPage extends ConsumerStatefulWidget {
 
 class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
   late RemoteAlbum _album;
+  AlbumViewOptions _view = defaultAlbumView;
+
+  Future<void> showFilters() async {
+    final view = await showModalBottomSheet<AlbumViewOptions>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => AlbumFiltersSheet(initial: _view),
+    );
+    if (mounted && view != null && view != _view) {
+      setState(() => _view = view);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -106,7 +122,9 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
   Future<void> toggleAlbumOrder() async {
     await ref.read(remoteAlbumProvider.notifier).toggleAlbumOrder(_album.id);
 
-    ref.invalidate(timelineServiceProvider);
+    if (mounted && _view.recentlyAdded) {
+      setState(() => _view = (recentlyAdded: false, mediaType: _view.mediaType, favoritesOnly: _view.favoritesOnly));
+    }
   }
 
   Future<void> deleteAlbum(BuildContext context) async {
@@ -174,15 +192,18 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
     );
 
     return ProviderScope(
+      key: ValueKey((_album.id, _view)),
       overrides: [
         timelineServiceProvider.overrideWith((ref) {
-          final timelineService = ref.watch(timelineFactoryProvider).remoteAlbum(albumId: _album.id);
+          final timelineService = ref.watch(timelineFactoryProvider).remoteAlbum(albumId: _album.id, options: _view);
           ref.onDispose(timelineService.dispose);
           return timelineService;
         }),
         currentRemoteAlbumScopedProvider.overrideWithValue(_album),
       ],
       child: Timeline(
+        groupBy: _view.recentlyAdded ? GroupAssetsBy.none : null,
+        emptyMessage: _view.favoritesOnly || _view.mediaType != null ? context.t.no_results : null,
         topSliverWidget: PendingUploadsBanner(albumId: _album.id),
         appBar: FutureBuilder<bool>(
           future: ref
@@ -194,6 +215,8 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
             final canEdit = isOwner || (isEditor && editorCanUpdate);
 
             return RemoteAlbumSliverAppBar(
+              onFilters: showFilters,
+              filtersActive: _view != defaultAlbumView,
               kebabMenu: _AlbumKebabMenu(
                 album: _album,
                 onDeleteAlbum: () => deleteAlbum(context),
