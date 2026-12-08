@@ -2,23 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
-import 'package:immich_mobile/presentation/widgets/album/album_filters_sheet.widget.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/timeline_filters_sheet.widget.dart';
 
 import '../widget_tester_extensions.dart';
 
 void main() {
   testWidgets('applies combined album options and can restore the full album in Spanish', (tester) async {
-    var view = defaultAlbumView;
+    var view = defaultTimelineView;
     await tester.pumpConsumerWidget(
       Builder(
         builder: (context) => TextButton(
           child: const Text('Abrir'),
           onPressed: () async {
             view =
-                await showModalBottomSheet<AlbumViewOptions>(
+                await showModalBottomSheet<TimelineViewOptions>(
                   context: context,
                   isScrollControlled: true,
-                  builder: (_) => AlbumFiltersSheet(initial: view),
+                  builder: (context) =>
+                      TimelineFiltersSheet(initial: view, recentlyAddedLabel: context.t.album_recent_additions_first),
                 ) ??
                 view;
           },
@@ -43,6 +45,6 @@ void main() {
     await tap('Solo favoritos');
     await tap('Agregados recientemente a este álbum primero');
     await tap('Hecho');
-    expect(view, defaultAlbumView);
+    expect(view, defaultTimelineView);
   });
 }

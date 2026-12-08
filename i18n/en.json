@@ -2272,6 +2272,7 @@
   "time_based_memories": "Time-based memories",
   "time_based_memories_duration": "Number of seconds to display each image.",
   "timeline": "Timeline",
+  "timeline_recent_uploads_first": "Show the latest uploads to Immich first",
   "timezone": "Timezone",
   "to_archive": "Archive",
   "to_change_password": "Change password",

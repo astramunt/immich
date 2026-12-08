@@ -4,7 +4,7 @@ import '../table/local/asset.dart';
 import '../table/local/album.dart';
 import '../table/local/album_asset.dart';
 
-mergedAsset:
+mergedAsset($remoteFilter = TRUE, $localFilter = TRUE, $sortColumn = group_date):
 SELECT
 	rae.id as remote_id,
 	(SELECT lae.id FROM local_asset_entity lae WHERE lae.checksum = rae.checksum LIMIT 1) as local_id,
@@ -38,6 +38,7 @@ WHERE
 	rae.deleted_at IS NULL
 	AND rae.visibility = 0 -- timeline visibility
 	AND rae.owner_id IN :user_ids
+	AND $remoteFilter
 	AND rae.group_date IS NOT NULL
 	AND (
 		rae.stack_id IS NULL
@@ -86,11 +87,12 @@ AND NOT EXISTS (
     INNER JOIN local_album_entity la on laa.album_id = la.id
     WHERE laa.asset_id = lae.id AND la.backup_selection = 2 -- excluded
 )
+AND $localFilter
 AND lae.group_date IS NOT NULL
-ORDER BY group_date DESC, created_at DESC
+ORDER BY $sortColumn DESC, created_at DESC, remote_id, local_id
 LIMIT $limit;
 
-mergedBucket(:group_by AS INTEGER):
+mergedBucket(:group_by AS INTEGER, $remoteFilter = TRUE, $localFilter = TRUE):
 SELECT
 	COUNT(*) as asset_count,
 	bucket_date
@@ -109,6 +111,7 @@ FROM
 		rae.deleted_at IS NULL
 		AND rae.visibility = 0 -- timeline visibility
 		AND rae.owner_id in :user_ids
+		AND $remoteFilter
 		AND rae.group_date IS NOT NULL
 		AND (
 			rae.stack_id IS NULL
@@ -135,6 +138,7 @@ FROM
 		INNER JOIN local_album_entity la on laa.album_id = la.id
 		WHERE laa.asset_id = lae.id AND la.backup_selection = 2 -- excluded
 	)
+	AND $localFilter
 	AND lae.group_date IS NOT NULL
 )
 GROUP BY bucket_date

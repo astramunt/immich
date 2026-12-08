@@ -1,8 +1,8 @@
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 
-typedef AlbumViewOptions = ({bool recentlyAdded, bool favoritesOnly, AssetType? mediaType});
+typedef TimelineViewOptions = ({bool recentlyAdded, bool favoritesOnly, AssetType? mediaType});
 
-const AlbumViewOptions defaultAlbumView = (recentlyAdded: false, favoritesOnly: false, mediaType: null);
+const TimelineViewOptions defaultTimelineView = (recentlyAdded: false, favoritesOnly: false, mediaType: null);
 
 enum GroupAssetsBy { day, month, auto, none }
 

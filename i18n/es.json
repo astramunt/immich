@@ -2249,6 +2249,7 @@
   "time_based_memories": "Recuerdos basados en tiempo",
   "time_based_memories_duration": "Cantidad de segundos que se mostrará cada imagen.",
   "timeline": "Cronología",
+  "timeline_recent_uploads_first": "Mostrar primero lo último que se subió a Immich",
   "timezone": "Zona horaria",
   "to_archive": "Archivar",
   "to_change_password": "Cambiar contraseña",

@@ -50,12 +50,13 @@ class TimelineFactory {
     return group == GroupAssetsBy.auto ? GroupAssetsBy.day : group;
   }
 
-  TimelineService main(List<String> timelineUsers) => TimelineService(_timelineRepository.main(timelineUsers, groupBy));
+  TimelineService main(List<String> timelineUsers, {TimelineViewOptions options = defaultTimelineView}) =>
+      TimelineService(_timelineRepository.main(timelineUsers, groupBy, options: options));
 
   TimelineService localAlbum({required String albumId}) =>
       TimelineService(_timelineRepository.localAlbum(albumId, groupBy));
 
-  TimelineService remoteAlbum({required String albumId, AlbumViewOptions options = defaultAlbumView}) =>
+  TimelineService remoteAlbum({required String albumId, TimelineViewOptions options = defaultTimelineView}) =>
       TimelineService(_timelineRepository.remoteAlbum(albumId, groupBy, options: options));
 
   TimelineService remoteAssets(String userId) => TimelineService(_timelineRepository.remote(userId, groupBy));

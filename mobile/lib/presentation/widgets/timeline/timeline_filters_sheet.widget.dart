@@ -3,16 +3,17 @@ import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 
-class AlbumFiltersSheet extends StatefulWidget {
-  const AlbumFiltersSheet({super.key, required this.initial});
+class TimelineFiltersSheet extends StatefulWidget {
+  const TimelineFiltersSheet({super.key, required this.initial, required this.recentlyAddedLabel});
 
-  final AlbumViewOptions initial;
+  final TimelineViewOptions initial;
+  final String recentlyAddedLabel;
 
   @override
-  State<AlbumFiltersSheet> createState() => _AlbumFiltersSheetState();
+  State<TimelineFiltersSheet> createState() => _TimelineFiltersSheetState();
 }
 
-class _AlbumFiltersSheetState extends State<AlbumFiltersSheet> {
+class _TimelineFiltersSheetState extends State<TimelineFiltersSheet> {
   late bool recentlyAdded = widget.initial.recentlyAdded;
   late bool favoritesOnly = widget.initial.favoritesOnly;
   late AssetType? mediaType = widget.initial.mediaType;
@@ -30,7 +31,7 @@ class _AlbumFiltersSheetState extends State<AlbumFiltersSheet> {
             Text(t.filters, style: Theme.of(context).textTheme.titleLarge),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
-              title: Text(t.album_recent_additions_first),
+              title: Text(widget.recentlyAddedLabel),
               value: recentlyAdded,
               onChanged: (value) => setState(() => recentlyAdded = value),
             ),

@@ -30,6 +30,8 @@ The current upstream baseline is the stable Immich **v3.4.2** release
 - Immich album views can combine personal favorites and media type filters. The
   recent-additions order uses the membership UUIDv7 from album link sync events.
   On upgrade, the app replays those links to recover the order for existing albums.
+- The home timeline supports the same personal favorites and media type filters.
+  Recent uploads use the server upload date, with device-only assets following them.
 - English and Spanish translations and regression tests for these features.
 
 The v3.4.2 integration keeps the custom video gesture wrapper with upstream's

@@ -11,11 +11,11 @@ import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_delete_dialog.widget.dart';
-import 'package:immich_mobile/presentation/widgets/album/album_filters_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/album/pending_uploads_banner.widget.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/remote_album_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/remote_album/album_option.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
+import 'package:immich_mobile/presentation/widgets/timeline/timeline_filters_sheet.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/current_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
@@ -38,14 +38,15 @@ class RemoteAlbumPage extends ConsumerStatefulWidget {
 
 class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
   late RemoteAlbum _album;
-  AlbumViewOptions _view = defaultAlbumView;
+  TimelineViewOptions _view = defaultTimelineView;
 
   Future<void> showFilters() async {
-    final view = await showModalBottomSheet<AlbumViewOptions>(
+    final view = await showModalBottomSheet<TimelineViewOptions>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => AlbumFiltersSheet(initial: _view),
+      builder: (context) =>
+          TimelineFiltersSheet(initial: _view, recentlyAddedLabel: context.t.album_recent_additions_first),
     );
     if (mounted && view != null && view != _view) {
       setState(() => _view = view);
@@ -216,7 +217,7 @@ class _RemoteAlbumPageState extends ConsumerState<RemoteAlbumPage> {
 
             return RemoteAlbumSliverAppBar(
               onFilters: showFilters,
-              filtersActive: _view != defaultAlbumView,
+              filtersActive: _view != defaultTimelineView,
               kebabMenu: _AlbumKebabMenu(
                 album: _album,
                 onDeleteAlbum: () => deleteAlbum(context),

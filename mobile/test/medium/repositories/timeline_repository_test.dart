@@ -27,6 +27,69 @@ void main() {
     await ctx.dispose();
   });
 
+  group('home timeline filters', () {
+    test('orders by upload even when capture order is reversed, with device-only assets last', () async {
+      final user = await ctx.newUser();
+      final olderPhoto = await ctx.newRemoteAsset(
+        ownerId: user.id,
+        createdAt: DateTime.utc(2010),
+        uploadedAt: DateTime.utc(2026, 3),
+      );
+      final newerPhoto = await ctx.newRemoteAsset(
+        ownerId: user.id,
+        createdAt: DateTime.utc(2025),
+        uploadedAt: DateTime.utc(2026, 2),
+      );
+      final album = await ctx.newLocalAlbum(backupSelection: .selected);
+      final device = await ctx.newLocalAsset(createdAt: DateTime.utc(2026));
+      final copy = await ctx.newLocalAsset(checksum: olderPhoto.checksum);
+      for (final asset in [device, copy]) {
+        await ctx.newLocalAlbumAsset(albumId: album.id, assetId: asset.id);
+      }
+
+      final home = sut.main([user.id], .day, options: (recentlyAdded: true, favoritesOnly: false, mediaType: null));
+      expect(await home.bucketSource().first, [const Bucket(assetCount: 3)]);
+      final first = (await home.assetSource(0, 1)).single;
+      expect(first.id, olderPhoto.id);
+      expect(first.localId, copy.id);
+      expect((await home.assetSource(1, 2)).map((a) => a.id), [newerPhoto.id, device.id]);
+      final byCapture = sut.main([user.id], .day);
+      expect((await byCapture.assetSource(0, 3)).map((a) => a.id), [device.id, newerPhoto.id, olderPhoto.id]);
+    });
+
+    test('combines personal favorites and type within the visible home library', () async {
+      final user = await ctx.newUser();
+      final partner = await ctx.newUser();
+      await ctx.newAuthUser(id: user.id);
+      final mine = await ctx.newRemoteAsset(ownerId: user.id, type: .video, isFavorite: true);
+      final photo = await ctx.newRemoteAsset(ownerId: user.id, isFavorite: true);
+      final shared = await ctx.newRemoteAsset(ownerId: partner.id, type: .video, isFavorite: true);
+      final album = await ctx.newLocalAlbum(backupSelection: .selected);
+      final local = await ctx.newLocalAsset(type: .video, isFavorite: true);
+      await ctx.newLocalAlbumAsset(albumId: album.id, assetId: local.id);
+      await ctx.newRemoteAsset(ownerId: user.id, type: .video, visibility: .archive, isFavorite: true);
+      await ctx.newRemoteAsset(ownerId: user.id, type: .video, deletedAt: DateTime.utc(2026), isFavorite: true);
+      await ctx.newLocalAsset(type: .video, isFavorite: true);
+
+      for (final (mediaType, favoritesOnly, ids) in [
+        (AssetType.video, true, [mine.id, local.id]),
+        (AssetType.video, false, [mine.id, local.id, shared.id]),
+        (AssetType.image, true, [photo.id]),
+        (null, true, [mine.id, local.id, photo.id]),
+      ]) {
+        for (final recentlyAdded in [false, true]) {
+          final home = sut.main(
+            [user.id, partner.id],
+            .month,
+            options: (recentlyAdded: recentlyAdded, favoritesOnly: favoritesOnly, mediaType: mediaType),
+          );
+          expect((await home.bucketSource().first).fold(0, (n, b) => n + b.assetCount), ids.length);
+          expect((await home.assetSource(0, 20)).map((a) => a.id), unorderedEquals(ids));
+        }
+      }
+    });
+  });
+
   group('remoteAlbum assets', () {
     test('no duplicate assets when identical checksum appears in multiple local asset rows', () async {
       // Regression check for #23273: a LEFT OUTER JOIN on checksum would fan out and create duplicates
